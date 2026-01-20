@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}MCQ Preview{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('mcq.static', filename='style.css') }}">
+
+<div class="container py-5 mcq-container">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="mb-0">Preview (Single PDF)</h2>
+    <div class="d-flex gap-2">
+      <a class="btn btn-outline-secondary" href="{{ url_for('mcq.single_pdf') }}">Back</a>
+      <a class="btn btn-primary" href="{{ url_for('mcq.download_single') }}">Download PDF</a>
+    </div>
+  </div>
+
+  {% if mcqs %}
+    {% for mcq in mcqs %}
+      <div class="card shadow-sm mb-3">
+        <div class="card-body">
+          <div class="fw-semibold mb-2">{{ loop.index }}. {{ mcq.question }}</div>
+          <div class="row">
+            {% for key, value in mcq.options.items() %}
+              <div class="col-md-6 mb-1">{{ key }}. {{ value }}</div>
+            {% endfor %}
+          </div>
+          <div class="text-muted mt-2">Answer: {{ mcq.correct_answer }}</div>
+        </div>
+      </div>
+    {% endfor %}
+  {% else %}
+    <div class="alert alert-warning">No MCQs generated.</div>
+  {% endif %}
+</div>
+{% endblock %}
+

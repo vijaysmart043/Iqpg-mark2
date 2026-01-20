@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Gesture Particle System</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; font-family: sans-serif; }
+        #video-container { position: absolute; bottom: 20px; left: 20px; width: 200px; transform: scaleX(-1); border-radius: 10px; border: 2px solid #555; }
+        #ui { position: absolute; top: 20px; left: 20px; color: white; pointer-events: none; }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <h2>Gesture Controller</h2>
+        <p>• Move hand: Rotate & Color</p>
+        <p>• Pinch: Expand/Contract</p>
+        <p>• Show 1-4 fingers: Change Shape</p>
+    </div>
+    <video id="video" autoplay playsinline></video>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+
+    <script id="vertexShader" type="x-shader/x-vertex">
+        attribute float aSize;
+        attribute vec3 aRandom;
+        uniform float uTime;
+        uniform float uTemplate; // 0: Firework, 1: Heart, 2: Saturn, 3: Flower
+        uniform float uScale;
+        uniform float uHue;
+        varying vec3 vColor;
+
+        // Helper: HSL to RGB
+        vec3 hsl2rgb(vec3 c) {
+            vec3 rgb = clamp(abs(mod(c.x*6.0+vec3(0.0,4.0,2.0),6.0)-3.0)-1.0, 0.0, 1.0);
+            return c.z + c.y * (rgb-0.5)*(1.0-abs(2.0*c.z-1.0));
+        }
+
+        void main() {
+            vec3 pos;
+            float t = uTime;
+
+            if (uTemplate < 0.5) { // FIREWORKS
+                pos = normalize(aRandom) * (mod(t + length(aRandom), 2.0) * 20.0);
+            } 
+            else if (uTemplate < 1.5) { // HEART
+                float i = aRandom.x * 6.28;
+                pos.x = 16.0 * pow(sin(i), 3.0);
+                pos.y = 13.0 * cos(i) - 5.0 * cos(2.0*i) - 2.0 * cos(3.0*i) - cos(4.0*i);
+                pos.z = sin(t + i) * 2.0;
+            } 
+            else if (uTemplate < 2.5) { // SATURN
+                float angle = aRandom.x * 6.28;
+                if (aRandom.y > 0.5) { // Core
+                    pos = vec3(cos(angle), sin(angle), sin(aRandom.z * 6.28)) * 8.0;
+                } else { // Rings
+                    pos = vec3(cos(angle), sin(angle), 0.0) * (15.0 + aRandom.z * 5.0);
+                }
+            } 
+            else { // FLOWER
+                float angle = aRandom.x * 6.28;
+                float r = 15.0 * cos(4.0 * angle);
+                pos = vec3(cos(angle) * r, sin(angle) * r, aRandom.z * 2.0);
+            }
+
+            vColor = hsl2rgb(vec3(uHue + length(pos)*0.02, 0.8, 0.6));
+            vec4 mvPosition = modelViewMatrix * vec4(pos * uScale, 1.0);
+            gl_PointSize = aSize * (300.0 / -mvPosition.z);
+            gl_Position = projectionMatrix * mvPosition;
+        }
+    </script>
+
+    <script id="fragmentShader" type="x-shader/x-fragment">
+        varying vec3 vColor;
+        void main() {
+            if (length(gl_PointCoord - vec2(0.5)) > 0.5) discard;
+            gl_FragColor = vec4(vColor, 1.0);
+        }
+    </script>
+
+    <script>
+        // --- THREE.JS SETUP ---
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+        camera.position.z = 50;
+
+        // --- PARTICLE SYSTEM ---
+        const count = 20000;
+        const geometry = new THREE.BufferGeometry();
+        const randoms = new Float32Array(count * 3);
+        const sizes = new Float32Array(count);
+        for(let i=0; i<count*3; i++) randoms[i] = Math.random() - 0.5;
+        for(let i=0; i<count; i++) sizes[i] = Math.random() * 2.0 + 1.0;
+
+        geometry.setAttribute('aRandom', new THREE.BufferAttribute(randoms, 3));
+        geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+
+        const material = new THREE.ShaderMaterial({
+            uniforms: {
+                uTime: { value: 0 },
+                uTemplate: { value: 0 },
+                uScale: { value: 1.0 },
+                uHue: { value: 0.5 }
+            },
+            vertexShader: document.getElementById('vertexShader').textContent,
+            fragmentShader: document.getElementById('fragmentShader').textContent,
+            transparent: true,
+            blending: THREE.AdditiveBlending
+        });
+
+        const points = new THREE.Points(geometry, material);
+        scene.add(points);
+
+        // --- MEDIAPIPE HANDS ---
+        const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
+        hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+        
+        hands.onResults((results) => {
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const landmarks = results.multiHandLandmarks[0];
+                
+                // 1. Position -> Rotation & Color
+                points.rotation.y = (landmarks[0].x - 0.5) * 4;
+                material.uniforms.uHue.value = landmarks[0].x;
+
+                // 2. Pinch (Index to Thumb) -> Expansion
+                const dx = landmarks[4].x - landmarks[8].x;
+                const dy = landmarks[4].y - landmarks[8].y;
+                const dist = Math.sqrt(dx*dx + dy*dy);
+                material.uniforms.uScale.value = THREE.MathUtils.lerp(material.uniforms.uScale.value, dist * 5.0, 0.1);
+
+                // 3. Finger Count -> Template Switching
+                const raisedFingers = [8, 12, 16, 20].filter(i => landmarks[i].y < landmarks[i-2].y).length;
+                material.uniforms.uTemplate.value = raisedFingers;
+            }
+        });
+
+        const videoElement = document.getElementById('video');
+        const cam = new Camera(videoElement, {
+            onFrame: async () => { await hands.send({image: videoElement}); },
+            width: 640, height: 480
+        });
+        cam.start();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            material.uniforms.uTime.value += 0.02;
+            renderer.render(scene, camera);
+        }
+        animate();
+    </script>
+</body>
+</html>

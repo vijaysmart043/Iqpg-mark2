@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+
+{% block title %}MCQ Generator{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('mcq.static', filename='style.css') }}">
+
+<div class="container py-5 mcq-container">
+  <div class="card shadow mcq-card">
+    <div class="card-body p-4">
+      <h2 class="mb-2">MCQ Generator</h2>
+      <p class="text-muted mb-4">Choose a mode to generate MCQs from PDFs.</p>
+
+      <div class="row g-3 mcq-actions">
+        <div class="col-md-6">
+          <a class="btn btn-primary btn-lg" href="{{ url_for('mcq.single_pdf') }}">Single PDF Mode</a>
+        </div>
+        <div class="col-md-6">
+          <a class="btn btn-outline-primary btn-lg" href="{{ url_for('mcq.multi_units') }}">Unit-wise Mode (5 PDFs)</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+

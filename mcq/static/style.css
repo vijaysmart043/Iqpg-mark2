@@ -1,0 +1,13 @@
+.mcq-container {
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.mcq-card {
+  border-radius: 14px;
+}
+
+.mcq-actions a,
+.mcq-actions button {
+  width: 100%;
+}
